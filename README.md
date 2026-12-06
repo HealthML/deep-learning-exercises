@@ -78,7 +78,10 @@ From the repository root, continue with `uv run --locked python ...`.
 After updating the repository with `git pull --ff-only`, run `uv sync --locked`
 to apply any dependency changes.
 
-## Notebooks (weeks 2–3, 5–7)
+## Notebooks (weeks 2–3, 5–7, 9)
+
+[Week 9: Recognising moving paths](exercises/week09/README.md) combines a GRU coding notebook with two mathematical paper exercises. Explore synthetic cursor paths, prefix predictions, and state handling using the existing CPU environment. Open `exercises/week09/moving_paths.ipynb`; check both unfinished and completed tasks with `uv run --locked python tools/check_week09.py`.
+
 
 [Week 7: Diffusion image generation](exercises/week7/README.md) pairs a
 [session route](exercises/week7/worksheet.qmd) with
