@@ -113,3 +113,63 @@ def inspect_path(model, path, label, visible_steps=None):
     fig.tight_layout()
     plt.show()
     print('Current prediction:', NAMES[int(probabilities[end - 1].argmax())])
+
+
+def memory_paths(pairs=32, tail=20, seed=1):
+    """Opposite-direction pairs with identical endpoints and identical tails.
+
+    Labels are balanced within every pair. Noise is reversed with the loop,
+    so neither its set of positions nor its tail identifies the direction.
+    """
+    if pairs < 1 or tail < 0:
+        raise ValueError("Use positive pairs and a nonnegative tail length.")
+    rng = np.random.default_rng(seed)
+    angles = np.linspace(0, 2 * np.pi, 24)
+    paths = []
+    for _ in range(pairs):
+        scale = rng.uniform(0.8, 1.2)
+        noise = rng.normal(0, 0.02, (24, 2))
+        noise[[0, -1]] = 0
+        loop = scale * np.column_stack([np.cos(angles), np.sin(angles)]) + noise
+        loop[-1] = loop[0]
+        # Each extra step extends the same straight tail.
+        ending = np.column_stack([
+            scale + np.arange(1, tail + 1) * 0.025, np.zeros(tail)
+        ])
+        paths.extend([np.concatenate([loop[::-1], ending]),
+                      np.concatenate([loop, ending])])
+    return (torch.tensor(np.array(paths), dtype=torch.float32),
+            torch.tensor([0, 1] * pairs, dtype=torch.long))
+
+
+class MemoryGRU(nn.Module):
+    """Same hidden size as PathGRU, with two direction classes."""
+    def __init__(self):
+        super().__init__()
+        self.recurrent = nn.GRU(2, 24, batch_first=True)
+        self.head = nn.Linear(24, 2)
+
+    def forward(self, x, h=None):
+        states, h = self.recurrent(x, h)
+        return self.head(states), h
+
+
+def train_memory(model, updates=300, seed=12):
+    """Train on fresh balanced pairs, with tail lengths sampled from 0 to 32.
+
+    Every batch uses a common length, so no padding is needed. Loss is at
+    the final position only. The data RNG is independent of initialization.
+    """
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.005)
+    rng = np.random.default_rng(seed)
+    model.train()
+    for update in range(updates):
+        tail = int(rng.integers(0, 33))
+        x, y = memory_paths(16, tail, seed + update)
+        optimizer.zero_grad()
+        logits, _ = model(x)
+        loss = nn.functional.cross_entropy(logits[:, -1], y)
+        loss.backward()
+        nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        optimizer.step()
+    model.eval()

@@ -58,6 +58,15 @@ def execute(completed):
             source = source.replace('model(chunk, None)', 'model(chunk, h)')
         exec(compile(source, cell['id'], 'exec'), ns)
         plt.close('all')
+    paired, targets = ns['memory_paths'](pairs=4, tail=16, seed=900)
+    torch.testing.assert_close(paired[::2, 24:], paired[1::2, 24:])
+    torch.testing.assert_close(paired[::2, :24].flip(1), paired[1::2, :24])
+    assert all(score == 0.5 for score in ns['reset_scores'])
+    assert min(ns['retained_scores'][:4]) > 0.9
+    whole, _ = ns['memory_model'](paired)
+    _, state = ns['memory_model'](paired[:, :24])
+    tail, _ = ns['memory_model'](paired[:, 24:], state)
+    torch.testing.assert_close(whole[:, 24:], tail)
     assert ns['model_ready'] == completed and ns['loss_ready'] == completed
     assert ns['difference'] < 1e-5 if completed else ns['difference'] > 1e-4
     if completed:
